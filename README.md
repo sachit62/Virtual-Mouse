@@ -21,7 +21,7 @@ A Python-powered **Virtual Mouse** that enables you to control your computer cur
 ## 📂 How to Run
 
 1. Clone this repository:
-
+py -3.11 main.py
     ```bash
     git clone https://github.com/your-username/virtual-mouse.git
     cd virtual-mouse
@@ -36,7 +36,7 @@ A Python-powered **Virtual Mouse** that enables you to control your computer cur
 3. Run the script:
 
     ```bash
-    python virtual_mouse.py
+    py -3.11 main.py
     ```
 
 4. Show your hand in front of the camera and control the mouse!

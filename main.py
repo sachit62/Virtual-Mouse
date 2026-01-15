@@ -3,110 +3,98 @@ import mediapipe as mp
 import pyautogui
 import time
 
+# MediaPipe Tasks imports
+from mediapipe.tasks import python
+from mediapipe.tasks.python import vision
+
 # Initialize webcam
 cap = cv2.VideoCapture(0)
 
-# Initialize MediaPipe Hands
-hand_detector = mp.solutions.hands.Hands()
-drawing_utils = mp.solutions.drawing_utils
+# Load hand model
+base_options = python.BaseOptions(model_asset_path="hand_landmarker.task")
+options = vision.HandLandmarkerOptions(
+    base_options=base_options,
+    running_mode=vision.RunningMode.IMAGE,
+    num_hands=1
+)
 
-# Get screen size
+hand_landmarker = vision.HandLandmarker.create_from_options(options)
+
 screen_width, screen_height = pyautogui.size()
 
-dragging = False  # To keep track of drag state
-pinch_start_time = None  # To measure pinch duration
+dragging = False
+pinch_start_time = None
 
 while True:
-    _, frame = cap.read()
-    frame = cv2.flip(frame, 1)  # Mirror the frame
+    success, frame = cap.read()
+    if not success:
+        continue
 
-    frame_height, frame_width, _ = frame.shape
+    frame = cv2.flip(frame, 1)
     rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    output = hand_detector.process(rgb_frame)
-    hands = output.multi_hand_landmarks
 
-    if hands:
-        for hand in hands:
-            drawing_utils.draw_landmarks(frame, hand)
-            landmarks = hand.landmark
+    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+    result = hand_landmarker.detect(mp_image)
 
-            # Finger positions
-            thumb_x = thumb_y = 0
-            index_x = index_y = 0
-            middle_x = middle_y = 0
-            index_base_x = index_base_y = 0
-            ring_tip_x = ring_tip_y = 0
-            ring_base_x = ring_base_y = 0
+    if result.hand_landmarks:
+        hand = result.hand_landmarks[0]
 
-            for id, lm in enumerate(landmarks):
-                x = int(lm.x * frame_width)
-                y = int(lm.y * frame_height)
+        thumb = hand[4]
+        index_tip = hand[8]
+        middle_tip = hand[12]
+        ring_tip = hand[16]
+        ring_base = hand[13]
+        index_base = hand[5]
 
-                if id == 4:  # Thumb Tip (Yellow)
-                    cv2.circle(frame, (x, y), 8, (0, 255, 255), -1)
-                    thumb_x = (screen_width / frame_width) * x
-                    thumb_y = (screen_height / frame_height) * y
-                elif id == 5:  # Index Base
-                    cv2.circle(frame, (x, y), 8, (255, 127, 148), -1)
-                    index_base_x = (screen_width / frame_width) * x
-                    index_base_y = (screen_height / frame_height) * y
-                elif id == 8:  # Index Tip (Green)
-                    cv2.circle(frame, (x, y), 8, (0, 255, 0), -1)
-                    index_x = (screen_width / frame_width) * x
-                    index_y = (screen_height / frame_height) * y
-                elif id == 12:  # Middle Tip (Blue)
-                    cv2.circle(frame, (x, y), 8, (255, 0, 0), -1)
-                    middle_x = (screen_width / frame_width) * x
-                    middle_y = (screen_height / frame_height) * y
-                elif id == 16:  # Ring Tip (Orange)
-                    cv2.circle(frame, (x, y), 8, (0, 165, 255), -1)
-                    ring_tip_x = (screen_width / frame_width) * x
-                    ring_tip_y = (screen_height / frame_height) * y
-                elif id == 13:  # Ring Base (Purple)
-                    cv2.circle(frame, (x, y), 8, (128, 0, 128), -1)
-                    ring_base_x = (screen_width / frame_width) * x
-                    ring_base_y = (screen_height / frame_height) * y
-                # Pinky detection REMOVED as requested (ID 20)
+        thumb_x, thumb_y = thumb.x * screen_width, thumb.y * screen_height
+        index_x, index_y = index_tip.x * screen_width, index_tip.y * screen_height
+        middle_x, middle_y = middle_tip.x * screen_width, middle_tip.y * screen_height
+        ring_tip_x, ring_tip_y = ring_tip.x * screen_width, ring_tip.y * screen_height
+        ring_base_x, ring_base_y = ring_base.x * screen_width, ring_base.y * screen_height
+        index_base_x, index_base_y = index_base.x * screen_width, index_base.y * screen_height
 
-            # Move mouse pointer with Index Finger Tip (instead of Thumb)
-            pyautogui.moveTo(index_x, index_y)
+        # Move mouse
+        pyautogui.moveTo(index_x, index_y, duration=0.01)
 
-            # --- Left Click: Thumb tip close to Index tip ---
-            if abs(thumb_x - index_x) < 40 and abs(thumb_y - index_y) < 40:
-                pyautogui.click()
-                pyautogui.sleep(1)
+        # Left Click
+        if abs(thumb_x - index_x) < 40 and abs(thumb_y - index_y) < 40:
+            pyautogui.click()
+            pyautogui.sleep(0.7)
 
-            # --- Right Click: Thumb tip close to Middle tip ---
-            elif abs(thumb_x - middle_x) < 40 and abs(thumb_y - middle_y) < 40:
-                pyautogui.rightClick()
-                pyautogui.sleep(1)
+        # Right Click
+        elif abs(thumb_x - middle_x) < 40 and abs(thumb_y - middle_y) < 40:
+            pyautogui.rightClick()
+            pyautogui.sleep(0.7)
 
-            # --- Scroll Down: Thumb tip close to Ring base ---
-            elif abs(thumb_x - ring_base_x) < 40 and abs(thumb_y - ring_base_y) < 40:
-                pyautogui.scroll(-500)
-                pyautogui.sleep(1)
+        # Scroll Down
+        elif abs(thumb_x - ring_base_x) < 40 and abs(thumb_y - ring_base_y) < 40:
+            pyautogui.scroll(-400)
+            pyautogui.sleep(0.5)
 
-            # --- Scroll Up: Thumb tip close to Ring tip ---
-            elif abs(thumb_x - ring_tip_x) < 40 and abs(thumb_y - ring_tip_y) < 40:
-                pyautogui.scroll(500)
-                pyautogui.sleep(1)
+        # Scroll Up
+        elif abs(thumb_x - ring_tip_x) < 40 and abs(thumb_y - ring_tip_y) < 40:
+            pyautogui.scroll(400)
+            pyautogui.sleep(0.5)
 
-            # --- Drag Start/Stop: Thumb Tip close to Index Base for 2 sec ---
-            pinch_distance = max(abs(thumb_x - index_base_x), abs(thumb_y - index_base_y))
+        # Drag
+        pinch_distance = max(abs(thumb_x - index_base_x), abs(thumb_y - index_base_y))
 
-            if pinch_distance < 30:  # Sensitivity threshold
-                if pinch_start_time is None:
-                    pinch_start_time = time.time()
-                elif time.time() - pinch_start_time >= 2 and not dragging:
-                    pyautogui.mouseDown()  # Start drag after 2 seconds
-                    dragging = True
-                    print("Drag Started")
-            else:
-                pinch_start_time = None
-                if dragging:
-                    pyautogui.mouseUp()  # Release drag when fingers apart
-                    dragging = False
-                    print("Drag Stopped")
+        if pinch_distance < 30:
+            if pinch_start_time is None:
+                pinch_start_time = time.time()
+            elif time.time() - pinch_start_time >= 2 and not dragging:
+                pyautogui.mouseDown()
+                dragging = True
+        else:
+            pinch_start_time = None
+            if dragging:
+                pyautogui.mouseUp()
+                dragging = False
 
-    cv2.imshow('Virtual Mouse', frame)
-    cv2.waitKey(1)
+    cv2.imshow("Virtual Mouse", frame)
+
+    if cv2.waitKey(1) & 0xFF == 27:  # ESC
+        break
+
+cap.release()
+cv2.destroyAllWindows()
